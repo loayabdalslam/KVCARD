@@ -1,215 +1,239 @@
-<div align="center">
+# KVCARD
 
-# Surgy Latent Cartridge (`.kvcart`) — أخبار العالم حتى 25-12-2026
+[![Format](https://img.shields.io/badge/format-surgy--kvcart--v1-111827?style=flat-square)](surgy_minimal.py)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
+[![Python](https://img.shields.io/badge/python-3.9%2B-3776ab?style=flat-square)](surgy_minimal.py)
+[![Dependencies](https://img.shields.io/badge/deps-numpy-013243?style=flat-square)](surgy_minimal.py)
 
-**Zero-Training · Zero-Weight-Edit (`ΔW = 0.0000`) · Plug & Eject (`0.0%` residual leak)**
+Zero-training, read-only (`.kvcart`) knowledge cartridges for any LLM — supporting both **full-cartridge injection (`--full`)** and **SVD slot routing (`top-k`)** in a single dependency-light Python file.
 
-![Format](https://img.shields.io/badge/format-surgy--kvcart--v1-0ea5e9?style=for-the-badge)
-![Weight Mutation](https://img.shields.io/badge/%CE%94W-0.0000%20(read--only)-22c55e?style=for-the-badge)
-![Python](https://img.shields.io/badge/python-3.9%2B-3776ab?style=for-the-badge&logo=python&logoColor=white)
-![Deps](https://img.shields.io/badge/dependencies-numpy%20only-f59e0b?style=for-the-badge)
-![Snapshot](https://img.shields.io/badge/world%20news-up%20to%202026--12--25-8b5cf6?style=for-the-badge)
-
-سكربت واحد بسيط يختصر فكرة **Surgy Latent Cartridge** كاملةً، مع كارترج جاهز للتجربة فوراً على **أي موديل ذكاء اصطناعي** (Ollama / OpenAI / LM Studio / OpenRouter / أي API متوافق) باسم **«اخبار العالم حتي تاريخ 25-12-2026»**.
-
-</div>
+Includes a precompiled reference cartridge: **`World News Through December 25, 2026`** (`75.00 KB`, `59` slots, `rank=48`, `88.47%` explained variance).
 
 ---
 
-## المحتويات
+## Why KVCARD
 
-- [الفكرة باختصار](#الفكرة-باختصار)
-- [محتويات الريبو](#محتويات-الريبو)
-- [بطاقة الكارترج الجاهز](#بطاقة-الكارترج-الجاهز)
-- [التشغيل السريع (Quickstart)](#التشغيل-السريع-quickstart)
-- [تجربته على أي موديل خاص بك](#تجربته-على-أي-موديل-خاص-بك)
-- [بناء كارترج جديد من أي ملف](#بناء-كارترج-جديد-من-أي-ملف)
-- [أمثلة حقيقية من مخرجات التوجيه](#أمثلة-حقيقية-من-مخرجات-التوجيه)
-- [ملاحظة هندسية صريحة](#ملاحظة-هندسية-صريحة)
+Fine-tuning bakes ephemeral knowledge into model weights. Always-on vector databases add infrastructure overhead when you only want to attach a portable snapshot of facts and cleanly remove it afterward.
 
----
+**KVCARD** packages a document into a single gzipped `.kvcart` artifact containing quantized `int8` truncated SVD factors (`U_r`, `S_r`, `V_r`) alongside self-contained text slots. At inference time you can:
 
-## الفكرة باختصار
+- **Mount** a cartridge into memory without touching base weights (`ΔW = 0.0000`).
+- **Inject everything (`--full`)** directly into the model context when you want zero retrieval filtering.
+- **Route (`top-k`)** only the highest-resonance slots using SVD similarity (`65%`) blended with lexical overlap (`35%`) to cut prompt tokens by ~92–96%.
+- **Eject** the cartridge cleanly with `0.0%` residual state.
 
-بدلاً من عمل Fine-Tuning أو إرسال مستند كامل مع كل سؤال، تقوم فكرة **Surgy** بتحويل أي معرفة إلى ملف `.kvcart` مضغوط قابل للتركيب والفصل في لحظة:
+Works out of the box with **Ollama**, **LM Studio**, **OpenAI**, **OpenRouter**, or any OpenAI-compatible chat endpoint.
 
 ```mermaid
 flowchart LR
-    A["مستند / أخبار (TXT / MD)"] --> B["Chunking + blake2b TF-IDF<br/>aligned to d_model"]
-    B --> C["Truncated SVD<br/>(U_r, S_r, V_r) → int8"]
-    C --> D["ملف .kvcart مضغوط (gzip)"]
-    D --> E["Mount (تركيب في الذاكرة)"]
-    Q["سؤال المستخدم (AR / EN)"] --> F["Route top-k slots<br/>65% SVD + 35% Lexical"]
-    E --> F
-    F --> G["أي LLM (ΔW = 0.0000)"]
-    G --> H["Eject (0.0% تسريب)"]
-```
-
-1. **لا تدريب (Zero-Training):** ضغط مباشر بالـ SVD في ثوانٍ بدون GPU.
-2. **لا تعديل أوزان (`ΔW = 0.0000`):** الموديل الأساسي يظل للقراءة فقط.
-3. **توفير كبير في التوكنات:** بدلاً من إرسال المستند كله (~6,700 توكن)، يُرسل فقط أعلى `top-k` slots مرتبطة بالسؤال.
-4. **فصل نظيف (Eject):** `cart.eject()` يفرّغ الكارترج بالكامل بدون أي بقايا في السياق.
-
----
-
-## محتويات الريبو
-
-```text
-surgy-world-news-2026/
-├── surgy_minimal.py                     # السكربت الكامل (compile / mount / route / ask / eject)
-├── cartridges/
-│   └── world_news_2026_12_25.kvcart     # كارترج: اخبار العالم حتي تاريخ 25-12-2026
-├── data/
-│   └── world_news_2026_12_25.md         # المصدر النصي الكامل ثنائي اللغة (AR / EN)
-├── .gitignore
-└── README.md
+    Doc["Source Text (.txt / .md)"] --> Emb["blake2b Signed TF-IDF\naligned to d_model"]
+    Emb --> SVD["Truncated SVD\nU_r, S_r, V_r (int8)"]
+    SVD --> Cart[".kvcart (gzip JSON)"]
+    Cart --> Mount["mount()"]
+    Mount --> Full["--full\nAll 59/59 slots"]
+    Mount --> Route["route(query, top_k)\n65% SVD + 35% lexical"]
+    Full --> LLM["Any LLM\n(ΔW = 0.0000)"]
+    Route --> LLM
+    LLM --> Eject["eject()\n0.0% residual leak"]
 ```
 
 ---
 
-## بطاقة الكارترج الجاهز
+## Quickstart
 
-| الخاصية | القيمة |
-|---|---|
-| **الاسم** | `اخبار العالم حتي تاريخ 25-12-2026` |
-| **الملف** | `cartridges/world_news_2026_12_25.kvcart` |
-| **الصيغة** | `surgy-kvcart-v1` (gzip JSON + `int8` SVD) |
-| **الحجم على القرص** | `106.48 KB` |
-| **عدد الـ Slots** | `80` slot ثنائي اللغة (عربي + إنجليزي) |
-| **المحتوى الخام** | `~6,704` توكن |
-| **الأبعاد (`d_model`)** | `1536` |
-| **رتبة الـ SVD (`rank`)** | `64` |
-| **التباين المفسَّر (Explained Variance)** | `87.69%` |
-| **تعديل أوزان الموديل (`ΔW`)** | `0.0000` |
-
-### أبرز الملفات المغطاة حتى 25 ديسمبر 2026
-
-- **يومية ديسمبر 2026 (حتى 25-12-2026):** هدنة عيد الميلاد بين روسيا وأوكرانيا، تطورات مضيق هرمز وناقلات النفط، تصريحات ترامب حول كوبا وباتريوت، القمر البارد العملاق، حالات MERS-CoV في الصين، كارثة منجم كولتي، هجمات اليمن والسعودية، وغزة واليونيفيل.
-- **الشرق الأوسط ومصر والعالم العربي:** الحرب الأمريكية الإسرائيلية مع إيران، تغيّر الحكومة في إسرائيل (آيزنكوت)، التباين السعودي الإماراتي، السودان ودارفور، اقتصاد مصر وصندوق النقد (`4.9%–5.1%`)، قناة السويس، والمتحف المصري الكبير (GEM).
-- **السياسة العالمية والانتخابات:** اعتقال نيكولاس مادورو، الإغلاق الحكومي الأمريكي القياسي (76 يوماً) وانتخابات التجديد النصفي، أندي بورنهام في بريطانيا، بيتر ماغيار في المجر، بنغلاديش، وموازنة اليابان القياسية.
-- **الاقتصاد والطاقة:** أزمة النفط نحو `$120` وسحب `IEA` لـ `400M` برميل، التضخم العالمي (`4.7%`)، الفيدرالي الأمريكي (`4.00%–4.25%`)، والأسهم العالمية.
-- **الذكاء الاصطناعي والتكنولوجيا:** OpenAI (`GPT-6 Astra/Sol/Luna`, `GPT-Live 1.2`)، Anthropic (`Claude Opus/Sonnet 5.6`, `Haiku 5.5`)، Google (`Gemini 4`, `Gemini Helium`)، Meta (`Muse` / `Llama 4`)، Nvidia، وضوابط الرقائق والطاقة.
-- **العلوم والفضاء ونوبل 2026:** مهمة `NASA Artemis II` (1–10 أبريل 2026)، وجميع الفائزين بجوائز نوبل 2026 (الفيزياء، الطب، الكيمياء، الأدب، السلام، الاقتصاد).
-- **المناخ والرياضة والترفيه:** قمة `COP31` في أنطاليا، الكوارث الطبيعية لعام 2026، كأس العالم 2026 (48 منتخباً — فوز إسبانيا)، أولمبياد ميلانو كورتينا الشتوي، إطلاق `Grand Theft Auto VI` (`$3.79B` في اليوم الأول)، وأبرز وفيات العام.
-
----
-
-## التشغيل السريع (Quickstart)
-
-### 1) المتطلبات
+### Install
 
 ```bash
+git clone https://github.com/loayabdalslam/KVCARD.git
+cd KVCARD
 pip install numpy
 ```
 
-### 2) اختبار الكارترج مباشرة (بدون API أو GPU)
+### Inspect the included cartridge (no LLM required)
 
 ```bash
 python surgy_minimal.py
 ```
 
-### 3) توجيه سؤال محدد (عربي أو إنجليزي)
-
-```bash
-python surgy_minimal.py --query "أخبار يوم 23 و 25 ديسمبر 2026 ومضيق هرمز" --top-k 3
-python surgy_minimal.py --query "Who won the 2026 Nobel Prize in Physics?" --top-k 2
-python surgy_minimal.py --query "نمو الاقتصاد المصري والمتحف المصري الكبير 2026" --top-k 2
-```
-
----
-
-## تجربته على أي موديل خاص بك
-
-### Ollama (محلي)
+### Inject the FULL cartridge into a local Ollama model (all 59/59 slots)
 
 ```bash
 python surgy_minimal.py \
-  --query "ملخص أهم أحداث ديسمبر 2026؟" \
-  --ask \
-  --model qwen2.5-coder:0.5b
+  --ask --full --num-ctx 12288 \
+  --model gemma3:1b \
+  --query "What were Grand Theft Auto VI day-one sales and release date?"
 ```
 
-### OpenAI / OpenRouter / Groq / أي API متوافق مع OpenAI
+### Use routed `top-k` mode (92–96% fewer prompt tokens)
+
+```bash
+python surgy_minimal.py \
+  --ask --top-k 3 \
+  --model gemma3:1b \
+  --query "Who won the 2026 FIFA World Cup and the Golden Boot?"
+```
+
+### Use with OpenAI / OpenRouter / LM Studio
 
 ```bash
 export OPENAI_API_KEY="sk-..."
 python surgy_minimal.py \
-  --query "What were the biggest AI releases in 2026?" \
-  --ask \
+  --ask --full \
   --api-base "https://api.openai.com/v1/chat/completions" \
-  --model "gpt-4o-mini"
+  --model "gpt-4o-mini" \
+  --query "Summarize the December 23-25, 2026 Strait of Hormuz developments."
 ```
 
-### LM Studio (محلي)
+For LM Studio, pass `--api-base "http://127.0.0.1:1234/v1/chat/completions" --model "local-model"`.
+
+### Compile your own `.kvcart`
 
 ```bash
 python surgy_minimal.py \
-  --query "ما نتيجة قمة COP31 في أنطاليا؟" \
-  --ask \
-  --api-base "http://127.0.0.1:1234/v1/chat/completions" \
-  --model "local-model"
+  --compile path/to/notes.md \
+  --name "My Notes" \
+  --out cartridges/my_notes.kvcart \
+  --d-model 1536 \
+  --rank 48
 ```
 
-### داخل كود Python مباشرة
+---
+
+## Python API
 
 ```python
 from surgy_minimal import SurgyCartridge
 
-# 1. Mount (تركيب)
 cart = SurgyCartridge().mount("cartridges/world_news_2026_12_25.kvcart")
 
-# 2. Route top-k slots only (توفير توكنات ضخم)
-slots = cart.route("من فاز بكأس العالم 2026؟", top_k=3)
+# Option A: send every slot directly (no top-k filtering)
+reply, slots, prompt_tokens, out_tokens = cart.ask(
+    "What were Grand Theft Auto VI day-one sales and release date?",
+    model="gemma3:1b",
+    full=True,
+    num_ctx=12288,
+)
 
-# 3. Ask any model (ΔW = 0.0000)
-system_prompt, hits = cart.build_system_prompt("من فاز بكأس العالم 2026؟", top_k=3)
-# أو مباشرة عبر Ollama / OpenAI-compatible:
-# reply, hits = cart.ask("من فاز بكأس العالم 2026؟", model="gemma3:1b")
+# Option B: route only the top-3 matching slots
+reply, slots, prompt_tokens, out_tokens = cart.ask(
+    "Who won the 2026 FIFA World Cup and the Golden Boot?",
+    model="gemma3:1b",
+    top_k=3,
+)
 
-# 4. Eject (فصل نظيف — 0.0% تسريب)
+# Eject cleanly (0.0% residual leak)
 cart.eject()
+assert cart.all_slots() == []
 ```
 
 ---
 
-## بناء كارترج جديد من أي ملف
+## Local Benchmark (`gemma3:1b` via Ollama)
 
-```bash
-python surgy_minimal.py \
-  --compile path/to/your_notes.md \
-  --name "My Custom Cartridge" \
-  --out cartridges/my_custom.kvcart \
-  --d-model 1536 \
-  --rank 64
+Measured directly on `cartridges/world_news_2026_12_25.kvcart` (`59` slots, `75.00 KB`) with `temperature=0.1` and `num_ctx=12288`:
+
+| Mode | Prompt Tokens | Latency | Example Observation |
+|---|---:|---:|---|
+| **Base** (no cartridge) | `44` | `20.8s` *(cold)* | Hallucinated generic Strait of Hormuz/Ukraine summary; reported a Nov 2023 cutoff. |
+| **Full** (`59/59` slots, `--full`) | `4,998–5,009` | `30.6s` *(cold)*, `0.9–1.9s` *(cached)* | Exact on GTA VI (`Nov 19, 2026`, `$3.79B` day-one). On a 1B model, flat 5k-token context caused cross-slot blending (e.g., conflated Rodri with Golden Boot; mixed Physics and Medicine Nobel winners). |
+| **Routed** (`top-3` slots) | `182–411` | `1.7–3.1s` | **92–96% fewer prompt tokens.** Exact on World Cup (`Spain`, `Kylian Mbappé`) and Strait of Hormuz tankers (`4` mines, `3` Basra, `$700M`). Small-model error: read Economics (`[51]`) instead of Physics (`[46]`) for Q3 despite `[46]` ranking #1. |
+| **Ejected** (`0/59` slots) | `35` | `0.9s` | Immediately reverted to `"Argentina won the 2026 FIFA World Cup and Lionel Messi won the Golden Boot"` — confirming `0.0%` residual leak (`ΔW = 0.0000`). |
+
+**Takeaway:** `--full` guarantees every slot reaches the model and works best on larger models (4B+/frontier). `top-k` routing dramatically reduces prompt tokens and cross-slot interference on small local models (0.5B–1B).
+
+> **Note on Ollama VRAM:** `surgy_minimal.py` automatically falls back to CPU (`num_gpu: 0`) if Ollama returns an HTTP `500` error on large `num_ctx` allocations.
+
+---
+
+## Included Cartridge
+
+| Field | Value |
+|---|---|
+| File | [`cartridges/world_news_2026_12_25.kvcart`](cartridges/world_news_2026_12_25.kvcart) |
+| Source | [`data/world_news_2026_12_25.md`](data/world_news_2026_12_25.md) |
+| Name | `World News Through December 25, 2026` |
+| Format | `surgy-kvcart-v1` |
+| Size | `75.00 KB` (gzipped) |
+| Slots | `59` |
+| `d_model` | `1536` |
+| SVD Rank | `48` |
+| Explained Variance | `88.47%` |
+| Weight Mutation | `0.0000` (read-only) |
+
+Coverage through **2026-12-25**:
+
+- **December 2026 Daily Log:** Ukraine Christmas ceasefire, Strait of Hormuz mine/tanker incidents, Basra Oil Terminal attacks, Cuba & Taliban reports, Cold Supermoon, China MERS-CoV alert, UNIFIL withdrawal plan, Gaza winter storm, Kulti mine disaster.
+- **Middle East & Arab World:** U.S.–Israel–Iran war, Israel's transition from Netanyahu to Gadi Eisenkot, Saudi–UAE strategic divergences, Sudan conflict & polio campaign, Egypt GDP growth (`4.9%–5.1%`), Suez Canal recovery, and the Grand Egyptian Museum.
+- **Global Politics & Elections:** Capture of Nicolás Maduro, 76-day U.S. shutdown & 2026 midterms, Andy Burnham succeeding Keir Starmer, Péter Magyar ending Viktor Orbán's tenure in Hungary, Bangladesh election, Japan's record FY2027 budget, Bulgaria joining the euro, UN High Seas Treaty.
+- **Economy & Energy:** `$120` oil spike, `400M`-barrel IEA emergency release, `4.7%` global inflation, Federal Reserve hike to `4.00%–4.25%`, FTSE 100 crossing `10,000`.
+- **AI & Technology:** OpenAI (`GPT-6 Astra/Sol/Luna`, `GPT-Live 1.2`), Anthropic (`Claude Opus/Sonnet 5.6`, `Haiku 5.5`), Google (`Gemini 4`, `Gemini Helium`), Meta (`Muse`, `Llama 4`), chip export controls, energy grid strain.
+- **Science, Space & Nobel Prizes:** NASA `Artemis II` (April 1–10, 2026) and all six 2026 Nobel Prizes (Physics, Medicine, Chemistry, Literature, Peace, Economic Sciences).
+- **Climate, Sports & Culture:** `COP31` Antalya deadlock, 2026 heatwaves/wildfires/floods, 48-team FIFA World Cup 2026 (Spain), Milano Cortina 2026 Winter Olympics, `Grand Theft Auto VI` (`$3.79B` day-one), notable deaths.
+
+---
+
+## `.kvcart` Format (`surgy-kvcart-v1`)
+
+A `.kvcart` file is a `gzip`-compressed UTF-8 JSON document containing:
+
+| Key | Type | Description |
+|---|---|---|
+| `format` | `string` | Format identifier (`"surgy-kvcart-v1"`) |
+| `id`, `name`, `domain`, `tenant` | `string` | Cartridge metadata |
+| `hash` | `string` | Short SHA-256 integrity tag |
+| `read_only`, `weight_mutation` | `bool`, `float` | Read-only marker (`true`, `0.0`) |
+| `d_model`, `rank`, `num_chunks` | `int` | Projection dimension, SVD rank, and slot count |
+| `explained_variance_pct` | `float` | Energy retained by the top-`r` singular values |
+| `singular_values` | `float[]` | Top-`r` singular values (`S_r`) |
+| `u_q8`, `u_scale`, `u_shape` | `str`, `float`, `int[2]` | Base64 `int8`-quantized `U_r` matrix |
+| `v_q8`, `v_scale`, `v_shape` | `str`, `float`, `int[2]` | Base64 `int8`-quantized `V_r` matrix |
+| `anchors` | `string[]` | Self-contained text slots injected into prompts |
+
+---
+
+## Design Notes & Tradeoffs
+
+- **What it is:** A minimal, zero-training, portable knowledge cartridge using signed `blake2b` TF-IDF projections aligned to `d_model`, `int8`-quantized truncated SVD factors for fast slot routing, and direct text-slot injection. Because it operates purely through the model's context interface, one `.kvcart` file works across any model architecture and API.
+- **What it is not:** Despite the `.kvcart` extension, this format does **not** store trained LoRA weights or model-specific `past_key_values` tensors extracted from transformer layers. True latent prefix or KV-cache injection requires binding directly to a specific base model's weights and attention layers.
+
+---
+
+## CLI Reference
+
+| Flag | Default | Description |
+|---|---|---|
+| `--cartridge PATH` | `cartridges/world_news_2026_12_25.kvcart` | Path to `.kvcart` file |
+| `--query TEXT` | *(sample queries)* | Question to route or send |
+| `--full` | `false` | Inject every slot in the cartridge directly (ignores `--top-k`) |
+| `--top-k N` | `5` | Number of slots to route when `--full` is not set |
+| `--ask` | `false` | Call an LLM endpoint with the constructed prompt |
+| `--model ID` | `gemma3:1b` | Model name for Ollama or remote API |
+| `--api-base URL` | `http://127.0.0.1:11434/api/chat` | Ollama `/api/chat` or OpenAI-compatible `/v1/chat/completions` |
+| `--api-key KEY` | `$OPENAI_API_KEY` | Bearer token for remote APIs |
+| `--num-ctx N` | `12288` | Ollama context window size |
+| `--compile FILE` | — | Compile a `.txt` or `.md` file into a `.kvcart` artifact |
+| `--name NAME` | `Custom Cartridge` | Display name for `--compile` |
+| `--out PATH` | `custom.kvcart` | Output path for `--compile` |
+| `--d-model N` | `1536` | Projection dimension for `--compile` |
+| `--rank N` | `48` | Truncated SVD rank for `--compile` |
+
+---
+
+## Repository Structure
+
+```text
+KVCARD/
+├── surgy_minimal.py                     # Single-file compiler, router, and LLM client
+├── cartridges/
+│   └── world_news_2026_12_25.kvcart     # Compiled World News cartridge (75 KB, 59 slots)
+├── data/
+│   └── world_news_2026_12_25.md         # Curated English source archive
+├── LICENSE                              # MIT License
+└── README.md
 ```
 
 ---
 
-## أمثلة حقيقية من مخرجات التوجيه
+## License
 
-مأخوذة مباشرة من تشغيل `surgy_minimal.py` على الكارترج المرفق:
-
-| السؤال | أعلى Slot مسترجع | Score |
-|---|---|---:|
-| `أخبار ديسمبر 23 و 25 2026 مضيق هرمز` | `[Slot 9]` ناقلات النفط في هرمز والعراق والسعودية (23 ديسمبر 2026) | `0.3480` |
-| `من فاز بجائزة نوبل في الفيزياء 2026؟` | `[Slot 62]` فرانسيس هالزن (`IceCube`) | `0.3741` |
-| `What were GTA VI day-one sales?` | `[Slot 77]` `$3.79B` day-one, `32.5M` pre-orders, `99` Metacritic | `0.5559` |
-| `نمو الاقتصاد المصري والمتحف المصري الكبير 2026` | `[Slot 31]` المتحف المصري الكبير وقناة السويس + `[Slot 29]` نمو `4.9%–5.1%` | `0.4851` |
-| `COP31 Antalya climate summit outcome` | `[Slot 70]` Nov 9–22 Antalya summit ended without final pact | `0.5596` |
-| `OpenAI GPT-6 Anthropic Claude 5.6 Google Gemini 2026` | `[Slots 56, 55, 54]` Google, Anthropic, OpenAI 2026 releases | `0.3518` |
-
----
-
-## ملاحظة هندسية صريحة
-
-ملف `.kvcart` يستخدم **signed `blake2b` TF-IDF projection** متوافق مع `d_model` + ضغط `int8` لـ Truncated SVD (`U_r, S_r, V_r`) + `anchors` نصية مضغوطة — أي أنه يقدّم **توجيه واسترجاع دلالي/معجمي خفيف جداً (Zero-Training Slot Routing)** وليس أوزان LoRA أو `past_key_values` حقيقية مستخرجة من داخل طبقات موديل معين.
-
-الميزة العملية لذلك أن **نفس الكارترج يشتغل مباشرةً على أي موديل** (محلي أو سحابي، أي حجم، أي معمارية) بدون تعديل أوزانه (`ΔW = 0.0000`) وبأقل استهلاك ممكن للتوكنات.
-
----
-
-<div align="center">
-
-Built with **Surgy `.kvcart`** · Snapshot date: **2026-12-25**
-
-</div>
+[MIT](LICENSE)
